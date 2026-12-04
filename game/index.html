@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chainspell — link words into a chain</title>
+<style>
+  :root {
+    --paper: #f6efdd;
+    --paper-2: #fffaf0;
+    --ink: #2b2620;
+    --ink-soft: #6b6156;
+    --accent: #c4552d;
+    --accent-dark: #9c3f1f;
+    --green: #2e7d4f;
+    --red: #b3261e;
+    --gold: #e9a13b;
+    --tile: #fffdf7;
+    --line: #d8cbb2;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+  }
+  #app { max-width: 980px; margin: 0 auto; padding: 18px 20px 28px; }
+  header { text-align: center; }
+  h1 {
+    margin: 0; font-size: 44px; letter-spacing: 6px; font-weight: 800;
+    color: var(--accent);
+  }
+  h1 .link { color: var(--gold); }
+  .tagline { margin: 4px 0 14px; color: var(--ink-soft); font-size: 15px; }
+  .stats {
+    display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .stat {
+    background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 6px 14px; font-size: 14px; color: var(--ink-soft);
+  }
+  .stat b { color: var(--ink); font-size: 17px; }
+  .stat b.hot { color: var(--red); }
+  .timebar {
+    height: 10px; background: #e6dcc4; border-radius: 6px; overflow: hidden;
+    margin: 0 auto 16px; max-width: 560px;
+  }
+  #timefill { height: 100%; width: 100%; background: var(--green); border-radius: 6px; }
+  #timefill.low { background: var(--red); }
+
+  #chainbar {
+    background: var(--paper-2); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 14px; min-height: 58px; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-x: auto;
+  }
+  #chainbar .label { font-size: 13px; color: var(--ink-soft); margin-right: 4px; }
+  .chip {
+    background: var(--accent); color: #fff; border-radius: 8px; flex-shrink: 0;
+    padding: 5px 10px; font-weight: 700; font-size: 16px; letter-spacing: 1px;
+  }
+  .chip.first { background: var(--green); }
+  .arrow { color: var(--gold); font-weight: 800; font-size: 18px; }
+  .next-letter {
+    margin-left: auto; font-size: 15px; color: var(--ink-soft); white-space: nowrap;
+  }
+  .next-letter b {
+    display: inline-block; background: var(--gold); color: #fff; border-radius: 6px;
+    padding: 2px 9px; font-size: 17px; margin-left: 4px;
+  }
+  .next-letter .mult { color: var(--accent); font-weight: 800; }
+
+  main { display: flex; gap: 20px; align-items: flex-start; }
+  #board {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+    flex: 0 0 420px; max-width: 420px;
+  }
+  .tile {
+    aspect-ratio: 1; border: 2px solid var(--line); border-radius: 12px;
+    background: var(--tile); font-size: 34px; font-weight: 800; color: var(--ink);
+    cursor: pointer; text-transform: uppercase; box-shadow: 0 2px 0 var(--line);
+    transition: transform .06s ease, background .06s ease;
+    font-family: inherit; padding: 0;
+  }
+  .tile:hover { transform: translateY(-2px); }
+  .tile.sel { background: var(--gold); border-color: var(--gold); color: #fff; }
+  .tile.hint { background: #ffe9a8; border-color: var(--gold); animation: pulse 0.7s ease infinite alternate; }
+  .tile.last { outline: 3px solid var(--accent); outline-offset: -3px; }
+  @keyframes pulse { from { box-shadow: 0 0 0 0 rgba(233,161,59,.55); } to { box-shadow: 0 0 0 8px rgba(233,161,59,0); } }
+
+  aside { flex: 1; min-width: 280px; }
+  #current {
+    background: var(--paper-2); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 12px;
+  }
+  #current .word {
+    font-size: 30px; font-weight: 800; letter-spacing: 3px; min-height: 40px;
+    text-transform: uppercase; color: var(--ink);
+  }
+  #current .word .need { color: var(--accent); }
+  #current .hint-line { font-size: 13px; color: var(--ink-soft); margin-top: 2px; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  button.action {
+    flex: 1; padding: 10px 8px; font-size: 15px; font-weight: 700;
+    border-radius: 10px; border: 1px solid var(--line); cursor: pointer;
+    background: var(--paper-2); color: var(--ink); font-family: inherit;
+  }
+  button.action.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.action.primary:disabled { background: #d9c9ae; border-color: #d9c9ae; cursor: default; }
+  button.action:hover:not(:disabled) { filter: brightness(0.97); }
+  #message {
+    min-height: 44px; font-size: 15px; line-height: 1.4; padding: 8px 4px;
+    border-bottom: 1px solid var(--line); margin-bottom: 10px;
+  }
+  #message.good { color: var(--green); font-weight: 700; }
+  #message.bad { color: var(--red); }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .controls button {
+    padding: 8px 12px; font-size: 14px; font-weight: 700; border-radius: 9px;
+    border: 1px solid var(--line); background: var(--paper-2); cursor: pointer;
+    font-family: inherit; color: var(--ink);
+  }
+  #found h2 { font-size: 14px; color: var(--ink-soft); margin: 0 0 6px; text-transform: uppercase; letter-spacing: 1px; }
+  #found-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; }
+  #found-list span {
+    background: #efe6cf; border-radius: 6px; padding: 3px 8px; font-size: 14px;
+    font-weight: 600; text-transform: uppercase; letter-spacing: 1px;
+  }
+  #found-list .empty { color: var(--ink-soft); font-weight: 400; text-transform: none; letter-spacing: 0; background: none; padding: 3px 0; }
+
+  /* Overlays: title screen and round-over screen. */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(43, 38, 32, 0.55);
+    display: flex; align-items: center; justify-content: center; z-index: 10;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    background: var(--paper-2); border-radius: 16px; padding: 26px 30px;
+    max-width: 520px; width: calc(100% - 40px); box-shadow: 0 12px 40px rgba(0,0,0,.35);
+  }
+  .card h2 { margin: 0 0 6px; font-size: 30px; color: var(--accent); letter-spacing: 2px; }
+  .card p { margin: 8px 0; font-size: 15px; line-height: 1.55; }
+  .card .rules { background: var(--paper); border-radius: 10px; padding: 12px 16px; }
+  .card .rules li { margin: 6px 0; font-size: 15px; line-height: 1.5; }
+  .card .big { font-size: 40px; font-weight: 800; color: var(--accent); margin: 4px 0; }
+  .card .statline { font-size: 16px; }
+  .card button.big {
+    display: block; width: 100%; margin-top: 16px; padding: 13px;
+    font-size: 18px; font-weight: 800; border: none; border-radius: 12px;
+    background: var(--accent); color: #fff; cursor: pointer; font-family: inherit;
+  }
+  .card button.big:hover { background: var(--accent-dark); }
+  .card .fine { font-size: 12px; color: var(--ink-soft); text-align: center; margin-top: 10px; }
+  .twist { color: var(--accent); font-weight: 700; }
+
+  @media (max-width: 720px) {
+    main { flex-direction: column; }
+    #board { flex: none; max-width: 100%; width: 100%; }
+    h1 { font-size: 34px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>CHAIN<span class="link">SPELL</span></h1>
+    <p class="tagline">Link words into a chain — every word starts with the last letter of the one before it.</p>
+    <div class="stats">
+      <div class="stat">Score <b id="score">0</b></div>
+      <div class="stat">Best <b id="best">0</b></div>
+      <div class="stat">Level <b id="level">1</b> · Target <b id="target">500</b></div>
+      <div class="stat">Time <b id="timer">90</b>s</div>
+    </div>
+    <div class="timebar"><div id="timefill"></div></div>
+  </header>
+
+  <section id="chainbar" aria-label="Your word chain">
+    <span class="label">Chain:</span>
+    <span id="chain-chips"></span>
+    <span class="next-letter" id="next-letter"></span>
+  </section>
+
+  <main>
+    <div id="board" role="grid" aria-label="Letter board"></div>
+    <aside>
+      <div id="current">
+        <div class="word" id="current-word"></div>
+        <div class="hint-line" id="current-hint">Drag across touching letters, or type a word and press Enter.</div>
+        <div class="row">
+          <button class="action primary" id="submit-btn" disabled>Submit word</button>
+          <button class="action" id="clear-btn">Clear</button>
+        </div>
+      </div>
+      <div id="message" role="status" aria-live="polite"></div>
+      <div class="controls">
+        <button id="hint-btn">💡 Hint (<span id="hints-left">3</span> left, −15)</button>
+        <button id="shuffle-btn">🔀 Shuffle board</button>
+        <button id="how-btn">❓ How to play</button>
+        <button id="new-btn">↻ New round</button>
+      </div>
+      <div id="found">
+        <h2>Words found</h2>
+        <div id="found-list"><span class="empty">No words yet — spell your first one!</span></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- Title screen -->
+<div class="overlay" id="title-overlay">
+  <div class="card">
+    <h2>CHAINSPELL</h2>
+    <p>A word game with one twist: <span class="twist">your words link into a chain.</span></p>
+    <ol class="rules">
+      <li>Drag across touching letters (or type) to spell a word of 3+ letters. Your first word can be anything.</li>
+      <li>After that, every word must start with the <b>last letter</b> of the word before it — <b>CAT → TIGER → RAIN</b>.</li>
+      <li>Longer words score more, and each link in the chain multiplies the points — up to ×5.</li>
+      <li>90 seconds a round. No word for your letter? The chain breaks and any word starts a fresh one.</li>
+    </ol>
+    <p>Controls: mouse drag or tap the tiles · type + Enter to submit · Hint lights up a word · Shuffle redeals the letters.</p>
+    <button class="big" id="start-btn">▶ Start playing</button>
+    <p class="fine">Chainspell — an original word game. No account, no network, just letters.</p>
+  </div>
+</div>
+
+<!-- Round-over screen -->
+<div class="overlay hidden" id="over-overlay">
+  <div class="card">
+    <h2>Time's up!</h2>
+    <p class="statline">Your score</p>
+    <p class="big" id="final-score">0</p>
+    <p class="statline" id="final-detail"></p>
+    <p class="statline" id="final-target"></p>
+    <button class="big" id="again-btn">↻ Play again</button>
+    <p class="fine">Chainspell — an original word game.</p>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
